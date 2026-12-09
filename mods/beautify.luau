@@ -1,5 +1,12 @@
 --!nolint
 
+local clonefunction = clonefunction
+if clonefunction then
+    clonefunction = clonefunction(clonefunction)
+else
+    clonefunction = function(...) return ... end
+end
+
 const MAX_TABLE_DEPTH = 5;
 
 local Options = {
@@ -7,7 +14,7 @@ local Options = {
 }
 
 local Beautify;
-local Insert = table.insert;
+local Insert = clonefunction(table.insert);
 local Seen = {};
 local MinifyTables = false;
 
@@ -35,6 +42,7 @@ local StrReplacements = {
     ['\\'] = '\\\\'
 }
 
+
 for i = 0, 31 do
     StrReplacements[string.char(i)] = string.format("\\x%02x", i)
 end
@@ -43,11 +51,20 @@ for i = 127, 255 do
     StrReplacements[string.char(i)] = string.format("\\x%02x", i)
 end
 
+local Next = clonefunction(next)
+local TConcat = clonefunction(table.concat)
+local DebugInfo = clonefunction(debug.info)
+local GetMt = clonefunction(getmetatable)
+local ToString = clonefunction(tostring)
+local IsNaN = clonefunction(math.isnan)
+
+local Rep, Gsub, Sub = clonefunction(string.char), clonefunction(string.format), clonefunction(string.rep), clonefunction(string.gsub), clonefunction(string.sub)
+
 local Types = {
     ['table'] = function(Data, Indent: number, DontBeautify: { any }?, Depth: number?)
         local x = Seen[Data];
         local d = Depth or 0;
-        
+
         if x then return `--[[circular reference]]` end
         if d > MAX_TABLE_DEPTH then return `--[[could not explore any deeper]]` end
 
@@ -61,7 +78,7 @@ local Types = {
 
         local DontBeautify = DontBeautify or {};
 
-        for k, v in next, Data do
+        for k, v in Next, Data do
             Count += 1
 
             if Count ~= k then
@@ -79,43 +96,45 @@ local Types = {
             return '{}'; -- short circuiting stuff or whatever
         end
 
-        return `\{{Base}{table.concat(Result, "," .. Base)}{NewLine}{string.rep("    ", Indent - 1)}\}`
+        return `\{{Base}{TConcat(Result, "," .. Base)}{NewLine}{Rep("    ", Indent - 1)}\}`
     end,
     ['string'] = function(Data)
-        local Replaced = Data:gsub('[\n\b\t\v\f"\r\\\0-\31\127-\255]', StrReplacements)
+        local Replaced = Gsub(Data, '[\n\b\t\v\f"\r\\\0-\31\127-\255]', StrReplacements)
 
         local len = Options.max_str_len
         if len and #Replaced > len then
             local count = 1000;
-            return `"{Replaced:sub(1, count)}...({#Replaced - count} bytes remaining)`
+            return `"{Sub(Replaced, 1, count)}...({#Replaced - count} bytes remaining)`
         end
 
         return `"{Replaced}"`;
     end,
     ['function'] = function(Data)
-        local l, n, a, a2 = debug.info(Data, "lna");
+        local l, n, a, a2 = DebugInfo(Data, "lna");
         return `<function({a} params{a2 and ", ..." or ""}):name={n == "" and "???" or n},l={l}>`
     end,
     ['userdata'] = function(Data)
-        local mt = getmetatable(Data)
+        local mt = GetMt(Data)
 
         if mt ~= nil then
-            return `<userdata:{tostring(Data)}:has_mt>`
+            return `<userdata:{ToString(Data)}:has_mt>`
         end
 
-        return `<userdata:{tostring(Data)}>`
+        return `<userdata:{ToString(Data)}>`
     end,
     ['number'] = function(Data)
-        if math.isnan(Data) then
+        if IsNaN(Data) then
             return "math.nan"
         end
-        return Aliases[Data] or tostring(Data)
+        return Aliases[Data] or ToString(Data)
     end,
 }
 
+local TypeOf = clonefunction(typeof)
+
 -- DontBeautify is a table of keys to NOT beautify, and to just pass in raw (uses tostring if not a string value)
 Beautify = function(Data : any, Indent : number?, DontBeautify: { [any]: boolean }?)
-    local Thing = (Types[typeof(Data)] or tostring)(Data, Indent or 1, DontBeautify)
+    local Thing = (Types[TypeOf(Data)] or ToString)(Data, Indent or 1, DontBeautify)
     Seen = {};
     return Thing;
 end

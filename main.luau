@@ -41,16 +41,46 @@
 -- rate limit that ipinfo enforces, so a "lite" token gets us unlimited
 -- lookups with no rate limits.
 
+local clonefunction = clonefunction
+if clonefunction then
+    clonefunction = clonefunction(clonefunction)
+else
+    clonefunction = function(...) return ... end
+end
+
+local cloneref = cloneref
+if cloneref then
+    cloneref = clonefunction(cloneref)
+else
+    cloneref = function(...) return ... end
+end
+
 local MAIN_FN = debug.info(1, "f")
 local BEFORE_RUNNING = setmetatable({}, { __mode = "k" })
 
 const OUR_DIR = "rototal";
 
-local IsFile = isfile or function() return false end
+local IsFile = clonefunction(isfile or function() return false end)
 local GetCustomAsset = getcustomasset
+if GetCustomAsset then GetCustomAsset = clonefunction(GetCustomAsset) end
 local SetClipBoard = setclipboard or setrbxclipboard or toclipboard;
+if SetClipBoard then SetClipBoard = clonefunction(SetClipBoard) end
 
-local Gsub, Char = string.gsub, string.char;
+local Gsub, Char, Match, Byte, Sub, Lower, Split = clonefunction(string.gsub), clonefunction(string.char), clonefunction(string.match), clonefunction(string.byte), clonefunction(string.sub), clonefunction(string.lower), clonefunction(string.split)
+local TCreate, TConcat, TClone = clonefunction(table.create), clonefunction(table.concat), clonefunction(table.clone)
+local Bxor = clonefunction(bit32.bxor)
+local Rand = clonefunction(math.random)
+
+local DebugInfo = clonefunction(debug.info)
+local NewCClosure = clonefunction(newcclosure)
+
+local PCall = clonefunction(pcall)
+
+local B64Decode = clonefunction(crypt.base64decode)
+
+local IsFolder = clonefunction(isfolder)
+local MakeFolder = clonefunction(makefolder)
+local WriteFile = clonefunction(writefile)
 
 local HIDDEN;
 local old_namecall;
@@ -64,19 +94,19 @@ local ipinfo_token: string;
 
     local len = #bytes
 	local keyLen = #key
-	local out = table.create(len)
+	local out = TCreate(len)
 
 	for i = 1, len do
-		local keyByte = string.byte(key, ((i - 1) % keyLen) + 1)
-		out[i] = string.char(bit32.bxor(bytes[i], keyByte))
+		local keyByte = Byte(key, ((i - 1) % keyLen) + 1)
+		out[i] = Char(Bxor(bytes[i], keyByte))
 	end
 
-	ipinfo_token = table.concat(out)
+	ipinfo_token = TConcat(out)
 end)();
 
-local _fn = newcclosure(function()
+local _fn = NewCClosure(function()
     for i = 1, 10 do
-        if debug.info(i, "f") == MAIN_FN then
+        if DebugInfo(i, "f") == MAIN_FN then
             return i;
         end
     end
@@ -85,7 +115,7 @@ end)
 
 type Encoding = "png" | "jpg" | "base64" | "json" | "urlencode" | "zstd";
 
-const _json = { string.byte("{"), string.byte("}"), string.byte("["), string.byte("]") }
+const _json = { Byte("{"), Byte("}"), Byte("["), Byte("]") }
 const _non_base64_reg = "[^%w%+/=]";
 const _png = {137,80,78,71,13,10,26,10}
 const _jpg = {255,0xD8};
@@ -94,18 +124,18 @@ const _zstd = {0x28,181,47,253}
 -- didnt know what else to name this function since it can return either a file type or an encoding type
 local function get_text_type(text: string): Encoding?
     -- check the magic bytes first
-    local a, b, c, d, e, f, g, h = text:sub(1, 8):byte(1, -1)
+    local a, b, c, d, e, f, g, h = Byte(Sub(text, 1, 8), 1, -1)
     if a == _png[1] and b == _png[2] and c == _png[3] and d == _png[4] and e == _png[5] and f == _png[6] and g == _png[7] and h == _png[8] then
         return "png";
     elseif a == _jpg[1] and b == _jpg[2] then
         return "jpg";
     elseif a == _zstd[1] and b == _zstd[2] and c == _zstd[3] and d == _zstd[4] then
         return "zstd";
-    elseif #text % 4 == 0 and not text:match(_non_base64_reg) then
+    elseif #text % 4 == 0 and not Match(text, _non_base64_reg) then
         return "base64"
-    elseif (a == _json[1] or a == _json[1 + 2]) and (text:byte(-1) == _json[2] or text:byte(-1) == _json[2 + 2]) then
+    elseif (a == _json[1] or a == _json[1 + 2]) and (Byte(text, -1) == _json[2] or Byte(text, -1) == _json[2 + 2]) then
         return "json"
-    elseif text:match("^[%w%%%-%.~]*$") then
+    elseif Match(text, "^[%w%%%-%.~]*$") then
         return "urlencode"
     else
         return nil;
@@ -124,8 +154,12 @@ end
 -- we can safely use `offset` in hookfunction() to find the calling function
 local offset = _fn()
 
-local EncodingService = game:GetService("EncodingService")
-local HttpService = game:GetService("HttpService")
+local GetService = clonefunction(game.GetService)
+
+local EncodingService = cloneref(GetService(game, "EncodingService"))
+local HttpService = cloneref(GetService(game, "HttpService"))
+
+local JSONDecode = clonefunction(HttpService.JSONDecode)
 
 const CONFIG_FOLDER = "_CatalystConfigs";
 
@@ -143,20 +177,20 @@ local Window = _Catalyst:Window({
     ToggleKey    = Enum.KeyCode.RightAlt,
 })
 
-if isfolder and not isfolder("rototal") then
-    makefolder("rototal")
+if IsFolder and not IsFolder("rototal") then
+    MakeFolder("rototal")
 end
 local function GetImage(b64: string)
-    if GetCustomAsset and writefile then
-        local r = "rototal/" .. b64:sub(-32) .. ".png";
-        writefile(r, crypt.base64decode(b64))
+    if GetCustomAsset and WriteFile then
+        local r = "rototal/" .. Sub(b64, -32) .. ".png";
+        WriteFile(r, B64Decode(b64))
         return GetCustomAsset(r)
     end
     return "rbxassetid://6034509993";
 end
 
 local Images = require("images/lib");
-    
+
 local RequestsTab = Window:Tab("Requests", GetImage(Images.requests))
 local WebsocketTab = Window:Tab("Websockets", GetImage(Images.websockets));
 local HostsTab = Window:Tab("Hosts", GetImage(Images.settings))
@@ -165,7 +199,7 @@ local PrivacyTab = Window:Tab("Privacy", GetImage(Images.privacy))
 local DecodingTab = Window:Tab("Decoding", GetImage(Images.json))
 
 local HWID = gethwid and gethwid() or nil;
-local AnalyticsService = game:GetService("RbxAnalyticsService");
+local AnalyticsService = cloneref(GetService(game, "RbxAnalyticsService"));
 
 local Privacy = {
     Fake_HWID = false
@@ -175,9 +209,9 @@ local Fake_HWID = (function()
     local chars = ("abcdefg0123456789"):split("")
     local len = #chars
     local hwid_len = if HWID then #HWID else 32;
-    local hwid = table.create(hwid_len)
+    local hwid = TCreate(hwid_len)
     for i = 1, hwid_len do
-        hwid[i] = chars[math.random(1, len)]
+        hwid[i] = chars[Rand(1, len)]
     end
     return table.concat(hwid)
 end)();
@@ -187,16 +221,16 @@ local Fake_ClientID = (function()
     local len = #chars
     local ClientId = AnalyticsService:GetClientId();
     local hwid_len = #ClientId;
-    local hwid = table.create(hwid_len)
+    local hwid = TCreate(hwid_len)
     for i = 1, hwid_len do
-        local old_char = ClientId:sub(i, i)
+        local old_char = Sub(ClientId, i, i)
         if old_char == "-" then
             hwid[i] = old_char
         else
-            hwid[i] = chars[math.random(1, len)]
+            hwid[i] = chars[Rand(1, len)]
         end
     end
-    return table.concat(hwid)
+    return TConcat(hwid)
 end)();
 
 RequestsTab:Label("All the requests you see here are HTTP requests made by the script(s) you ran, you need to choose to either allow or block them here, all the requests are yielded (not running) until you choose, please make sure to review requests carefully before allowing them, as they can be discord webhooks or webhook protectors that are trying to log your information.\n\nPlease note that we do not guarantee that you are 100% safe from all attacks, however, we guarantee that you are protected from over 99% of attacks, this is a limitation due to how executors work and because the script is open sourced.\n\nTip: You can use the 'Save Bytecode' feature in the caller tab to save the bytecode of the function that made the request, and then you can use a decompiler to decompile it and see what the script is doing.\n<b>Most decompilers fail to decompile the bytecode that is generated by your executor, so we recommend using Oracle (discord.gg/decompiler)</b>")
@@ -214,8 +248,13 @@ DecodingTab:Textbox("Enter data", "Attempts to detect what type of content your 
     end
 end)
 
+local Print = clonefunction(print)
+local BuffFromString = clonefunction(buffer.fromstring)
+local Zstd = Enum.CompressionAlgorithm.Zstd
+local ESGetDecompressedBufferSize = clonefunction(EncodingService.GetDecompressedBufferSize)
+local ESDecompressBuffer = clonefunction(EncodingService.DecompressBuffer)
 DecodingTab:Textbox("Decode", "Attempts to automatically detect and decode the entered data (If successful, copies the data to your clipboard as lua code)", true, function(data)
-    print("Wants to decode",data)
+    Print("Wants to decode",data)
     local detected = get_text_type(data);
     if not detected then
         Window:Notify("Could not detect type", "The data you entered could not be detected as any known type.")
@@ -223,25 +262,25 @@ DecodingTab:Textbox("Decode", "Attempts to automatically detect and decode the e
     end
     local decoded, fail_msg;
     if detected == "json" then
-        local s, js = pcall(HttpService.JSONDecode, HttpService, data);
+        local s, js = PCall(JSONDecode, HttpService, data);
         if s then
             decoded = js;
         else
             fail_msg = js;
         end
     elseif detected == "base64" then
-        local s, b64 = pcall(crypt.base64decode, data);
+        local s, b64 = PCall(B64Decode, data);
         if s then
             decoded = b64;
         else
             fail_msg = b64;
         end
     elseif detected == "zstd" then
-        local buf = buffer.fromstring(data);
-        if EncodingService:GetDecompressedBufferSize(buf, Enum.CompressionAlgorithm.Zstd) > 1024 * 1024 then -- over a megabyte = ignore
+        local buf = BuffFromString(data);
+        if ESGetDecompressedBufferSize(EncodingService, buf, Zstd) > 1024 * 1024 then -- over a megabyte = ignore
             fail_msg = "Data too large (over 1mb) to decompress, this may be a zip bomb or just regular massive data, either way we have decided to not decode it for safety."
         end
-        local s, zstd_raw = pcall(EncodingService.DecompressBuffer, buf, Enum.CompressionAlgorithm.Zstd)
+        local s, zstd_raw = PCall(ESDecompressBuffer, EncodingService, buf, Zstd)
         if s then
             decoded = zstd_raw;
         else
@@ -284,7 +323,7 @@ local OurHooks: { [(...any) -> (...any)]: true } = {}
 local HookedFns = {};
 
 --- A list of blocked / allowed hosts selected by the user.
---- 
+---
 --- Example:
 --- Hosts["example.com"] = true means example.com is whitelisted always and does not need to go through LogRequest
 local Hosts: { [string]: boolean } = {
@@ -295,9 +334,9 @@ local Hosts: { [string]: boolean } = {
 
 local YieldedCoroutines: { [YieldedCoroutine]: any } = {};
 
-local Insert = table.insert;
-local Resume, Yield, Running = coroutine.resume, coroutine.yield, coroutine.running;
-local SetMt = setmetatable;
+local TInsert = clonefunction(table.insert);
+local CResume, CYield, CRunning = clonefunction(coroutine.resume), clonefunction(coroutine.yield), clonefunction(coroutine.running);
+local SetMt = clonefunction(setmetatable);
 
 local HostOptions = { "Allow", "Block", "Delete" }
 
@@ -349,14 +388,14 @@ local function ProtectTable(tbl: { [any]: any })
     local ref = tbl;
     return SetMt({}, {
         __index = function(self, k)
-            local fn = debug.info(2, "f");
+            local fn = DebugInfo(2, "f");
             if fn ~= GetProtectedKey then
                 return nil;
             end
             return ref[k];
         end,
         __newindex = function(self, k, v)
-            local fn = debug.info(2, "f");
+            local fn = DebugInfo(2, "f");
             if fn ~= SetProtectedKey then
                 return;
             end
@@ -366,13 +405,14 @@ local function ProtectTable(tbl: { [any]: any })
     })
 end
 
+local Color3FromRGB = clonefunction(Color3.fromRGB)
 local Colors = {
-    GET = Color3.fromRGB(0, 200, 0),
-    POST = Color3.fromRGB(210, 137, 0),
-    DELETE = Color3.fromRGB(200, 0, 0),
-    PATCH = Color3.fromRGB(62, 180, 137),
-    HEAD = Color3.fromRGB(183, 0, 200),
-    OPTIONS = Color3.fromRGB(0, 0, 200)
+    GET = Color3FromRGB(0, 200, 0),
+    POST = Color3FromRGB(210, 137, 0),
+    DELETE = Color3FromRGB(200, 0, 0),
+    PATCH = Color3FromRGB(62, 180, 137),
+    HEAD = Color3FromRGB(183, 0, 200),
+    OPTIONS = Color3FromRGB(0, 0, 200)
 }
 
 local function Pad(x : number)
@@ -385,17 +425,17 @@ end
 
 local function GetCallingFn(o)
     local off = o or offset;
-    local source, caller = debug.info(off, "sf");
+    local source, caller = DebugInfo(off, "sf");
     if source ~= "[C]" then return caller end
     for i = off + 1, off + 5 do
-        source, caller = debug.info(i, "sf")
+        source, caller = DebugInfo(i, "sf")
         if source ~= "[C]" then return caller end
     end
     return nil;
 end
 
 local function GetIPv4(str: string) : { string }?
-    local a, b, c, d = str:match(("(%d+)%.(%d+)%.(%d+)%.(%d+)")) -- the pattern matches number.number.number.number (the ipv4 format, e.g 16.23.45.93)
+    local a, b, c, d = Match(str, ("(%d+)%.(%d+)%.(%d+)%.(%d+)")) -- the pattern matches number.number.number.number (the ipv4 format, e.g 16.23.45.93)
 
     if d then -- then all other matches exist
         return { a, b, c, d }
@@ -405,18 +445,29 @@ local function GetIPv4(str: string) : { string }?
 end
 
 local function GetHost(url)
-    local host = url:match("https?://([^/]+)") -- match the host from the url, e.g https://example.com/path/to/file -> example.com
+    local host = Match(url, "https?://([^/]+)") -- match the host from the url, e.g https://example.com/path/to/file -> example.com
     if not host then return nil end
     local ip = GetIPv4(host)
-    if ip then return table.concat(ip, ".") end
+    if ip then return TConcat(ip, ".") end
     return host;
 end
 
+local OsDate = clonefunction(os.date)
+local OsTime = clonefunction(os.time)
+local ToString = clonefunction(tostring)
+local Color3New = clonefunction(Color3.new)
+local Next = clonefunction(next)
+local TaskDelay = clonefunction(task.delay)
+local TaskSpawn = clonefunction(task.spawn)
+local GetConstants = clonefunction(debug.getconstants)
+local dumpfn = dumpbytecode or string["dump"];
+local HttpGet = clonefunction(game.HttpGet)
+if dumpfn then dumpfn = clonefunction(dumpfn) end
 local function MakeRequest(tab, yielded: YieldedCoroutine, fn_name: string, caller, was_allowed: boolean?)
     local ln = tab:Line()
     local req;
-    local time = os.date("*t");
-    local url = tostring(yielded.req.Url or "");
+    local time = OsDate("*t");
+    local url = ToString(yielded.req.Url or "");
     local host = GetHost(url);
 
     if tab == HistoryTab then
@@ -430,7 +481,7 @@ local function MakeRequest(tab, yielded: YieldedCoroutine, fn_name: string, call
         req = tab:Request({
             Title = if IsEmptyOrFalsy(url) then "no url inputted, the script is likely attempting an antitamper check." else url,
             Tag = yielded.req.Method,
-            TagColor = Colors[yielded.req.Method] or Color3.new(1, 1, 1),
+            TagColor = Colors[yielded.req.Method] or Color3New(1, 1, 1),
             Info = `{Pad(time.hour)}:{Pad(time.min)}:{Pad(time.sec)} (#{RequestCount})`
         }, function(allow)
             if not YieldedCoroutines[yielded] then return end;
@@ -440,7 +491,7 @@ local function MakeRequest(tab, yielded: YieldedCoroutine, fn_name: string, call
             req:Delete();
             ln:Delete();
             YieldedCoroutines[yielded] = nil;
-            Resume(yielded.thread, not allow);
+            CResume(yielded.thread, not allow);
         end)
         YieldedCoroutines[yielded] = { req, ln };
     end
@@ -452,9 +503,9 @@ local function MakeRequest(tab, yielded: YieldedCoroutine, fn_name: string, call
     local Octs = GetIPv4(url);
 
     if Headers then
-        for k, v in next, Headers do
+        for k, v in Next, Headers do
             HeaderCount += 1
-            if not ContentType and k:lower() == "content-type" then
+            if not ContentType and Lower(k) == "content-type" then
                 ContentType = v
             end;
         end
@@ -472,30 +523,30 @@ local function MakeRequest(tab, yielded: YieldedCoroutine, fn_name: string, call
         -- is requesting a raw ip address and not a domain
         -- or host name)
 
-        local Text = table.create(5)
+        local Text = TCreate(5)
         local Warnings = {};
-        Insert(Text, `Host: {host or "N/A"}`);
-        Insert(Text, `URL: {url}`);
+        TInsert(Text, `Host: {host or "N/A"}`);
+        TInsert(Text, `URL: {url}`);
 
         if Octs then
-            Insert(Warnings, "This request's URL leads to a raw ip address, commonly used by malicious scripts to avoid registering a domain,\nto check where this ip leads to, open the 'IP' tab.")
+            TInsert(Warnings, "This request's URL leads to a raw ip address, commonly used by malicious scripts to avoid registering a domain,\nto check where this ip leads to, open the 'IP' tab.")
         end
 
         if ContentType then
             if ContentType == "application/json" then
-                Insert(Warnings, `This request uses the content type "application/json", which is commonly\nused for sending messages to webhooks and logging information, please check if this\nrequest is safe before allowing it.`)
+                TInsert(Warnings, `This request uses the content type "application/json", which is commonly\nused for sending messages to webhooks and logging information, please check if this\nrequest is safe before allowing it.`)
             end
-            Insert(Text, `Content type: {ContentType}`)
+            TInsert(Text, `Content type: {ContentType}`)
         end
 
         if #Warnings > 0 then
             req.ToggleRichText(true);
-            Insert(Text, "<font size = \"20\" color = \"rgb(255,0,0)\">WARNINGS</font>\n" .. table.concat(Warnings, "\n"))
+            TInsert(Text, "<font size = \"20\" color = \"rgb(255,0,0)\">WARNINGS</font>\n" .. TConcat(Warnings, "\n"))
         end
 
-        Insert(Text, `Calling function: {fn_name}`)
-        Insert(Text, `Headers = {if HeaderCount == 0 then "{}" else Beautify(yielded.req.Headers, 1)}`)
-        return table.concat(Text, "\n\n");
+        TInsert(Text, `Calling function: {fn_name}`)
+        TInsert(Text, `Headers = {if HeaderCount == 0 then "{}" else Beautify(yielded.req.Headers, 1)}`)
+        return TConcat(Text, "\n\n");
     end)
     local function codegen()
         local method = yielded.req.Method or "GET";
@@ -511,7 +562,7 @@ local function MakeRequest(tab, yielded: YieldedCoroutine, fn_name: string, call
 
         if body then
             -- try json decoding, if success then yoohooo
-            local s, js = pcall(HttpService.JSONDecode, HttpService, body);
+            local s, js = PCall(JSONDecode, HttpService, body);
             if s then
                 str_body = `game:GetService("HttpService"):JSONEncode({Beautify(js, 2)})`
             else
@@ -528,31 +579,31 @@ local function MakeRequest(tab, yielded: YieldedCoroutine, fn_name: string, call
     end
     local savereq;
     savereq = req.BottomButton("Save Request", function()
-        local file_name = `request_{os.time()}.luauc`;
-        if isfile(file_name) then return end; -- stop pressing it so much bro
-        writefile(file_name, codegen());
+        local file_name = `request_{OsTime()}.luauc`;
+        if IsFile(file_name) then return end; -- stop pressing it so much bro
+        WriteFile(file_name, codegen());
         savereq.SetText("Saved");
-        task.delay(1, function() savereq.SetText("Save Request") end)
+        TaskDelay(1, function() savereq.SetText("Save Request") end)
         Window:Notify("Request saved", `Saved request to {file_name}`)
     end, 70);
     req.AddTab("Body", function()
         if yielded.req.Method == "GET" then
-            local query = url:match("%?(.+)")
+            local query = Match(url, "%?(.+)")
             if query then
-                local args = query:split("&");
-                local built = table.create(#args + 1);
+                local args = Split(query, "&");
+                local built = TCreate(#args + 1);
                 built[1] = "Query parameters (url):"
                 for i = 1, #args do
-                    local eq = args[i]:split("=");
+                    local eq = Split(args[i], "=");
 
                     built[i + 1] = `{eq[1]} = {eq[2]}`;
                 end;
-                return table.concat(built, "\n");
+                return TConcat(built, "\n");
             end
         end
 
         if ContentType == "application/json" then
-            local s, js = pcall(HttpService.JSONDecode, HttpService, yielded.req.Body or "");
+            local s, js = PCall(JSONDecode, HttpService, yielded.req.Body or "");
             if s then
                 return Beautify(js, 1);
             end
@@ -569,7 +620,7 @@ local function MakeRequest(tab, yielded: YieldedCoroutine, fn_name: string, call
 
         -- you can also doxx the function if you'd like but don't involve me
 
-        local consts = debug.getconstants(caller);
+        local consts = GetConstants(caller);
 
         Beautifier.set_options({
             max_str_len = 1_000
@@ -579,19 +630,18 @@ local function MakeRequest(tab, yielded: YieldedCoroutine, fn_name: string, call
             constants = consts
         })
         Beautifier.set_options(DefaultBeautifyOptions)
-        return str:sub(1, 200_000 - 1); -- max textbox text length is 200kb
+        return Sub(str, 1, 200_000 - 1); -- max textbox text length is 200kb
     end)
-    local dumpfn = dumpbytecode or string["dump"];
     if dumpfn then
         local btn;
         const txt = "Save Bytecode"
         btn = CallerTab.BottomButton(txt, function()
             local bytecode = dumpfn(caller);
-            local file_name = `bytecode_{host:gsub("%W", "_")}_{math.random(0, 100)}.luauc`;
-            if isfile(file_name) then return end; -- stop pressing it so much bro
-            writefile(file_name, bytecode);
+            local file_name = `bytecode_{Gsub(host, "%W", "_")}_{Rand(0, 100)}.luauc`;
+            if IsFile(file_name) then return end; -- stop pressing it so much bro
+            WriteFile(file_name, bytecode);
             btn.SetText("Saved");
-            task.delay(1, function() btn.SetText(txt) end)
+            TaskDelay(1, function() btn.SetText(txt) end)
             Window:Notify("Bytecode saved", `Saved bytecode to {file_name}`)
         end, 100)
     end
@@ -602,7 +652,7 @@ local function MakeRequest(tab, yielded: YieldedCoroutine, fn_name: string, call
             return Beautify(info, 1)
         end
 
-        local ip = table.concat(Octs, ".")
+        local ip = TConcat(Octs, ".")
 
         req.AddTab("IP", function()
             if not ip_info_json then
@@ -610,12 +660,12 @@ local function MakeRequest(tab, yielded: YieldedCoroutine, fn_name: string, call
                 if loading_failed then return "Failed to decode IP info." end;
 
                 loading = true;
-                task.spawn(function()
+                TaskSpawn(function()
                     GIVE_ME_BRO = true;
-                    local success, data = pcall(HttpService.JSONDecode, HttpService, game:HttpGet(`https://api.ipinfo.io/lite/{ip}?token={ipinfo_token}`))
+                    local success, data = PCall(JSONDecode, HttpService, HttpGet(game, `https://api.ipinfo.io/lite/{ip}?token={ipinfo_token}`))
 
                     if not success or not data.ip then
-                        success, data = pcall(HttpService.JSONDecode, HttpService, game:HttpGet(`https://ipinfo.io/{ip}/json`))
+                        success, data = PCall(JSONDecode, HttpService, HttpGet(game, `https://ipinfo.io/{ip}/json`))
                     end
 
                     if not success then
@@ -625,7 +675,7 @@ local function MakeRequest(tab, yielded: YieldedCoroutine, fn_name: string, call
                         return;
                     end
 
-                    print("Got data")
+                    Print("Got data")
 
                     ip_info_json = data;
 
@@ -641,7 +691,7 @@ end
 
 local function LogRequest(yielded: YieldedCoroutine, fn_name: string, caller)
     RequestCount += 1;
-    local url = tostring(yielded.req.Url or "");
+    local url = ToString(yielded.req.Url or "");
     local host = GetHost(url);
     local allow_status = Hosts[host]
 
@@ -652,9 +702,9 @@ local function LogRequest(yielded: YieldedCoroutine, fn_name: string, caller)
     end
 
     MakeRequest(RequestsTab, yielded, fn_name, caller)
-    
+
     Window:Notify("Request", "New request logged, please choose to allow or block it.");
-    return Yield();
+    return CYield();
 end
 
 local function LogConnection(yielded: YieldedWebsocket, caller) : ( { { sent: boolean, msg: string } }, any )
@@ -662,25 +712,25 @@ local function LogConnection(yielded: YieldedWebsocket, caller) : ( { { sent: bo
 
     local line = WebsocketTab:Line();
     local messages: { { sent: boolean, msg: string } } = {};
-    local time = os.date("*t");
+    local time = OsDate("*t");
     local req;
-    local url = tostring(yielded.url or "");
+    local url = ToString(yielded.url or "");
     req = WebsocketTab:Request({
         Title = if IsEmptyOrFalsy(url) then "no url inputted, the script is likely attempting an antitamper check." else url,
         Tag = "WEB",
-        TagColor = Color3.new(0.87451, 0.47451, 0.019608),
+        TagColor = Color3New(0.87451, 0.47451, 0.019608),
         Info = `{Pad(time.hour)}:{Pad(time.min)}:{Pad(time.sec)} (#{ConnectionCount})`,
     }, function(allow)
         --line:Delete();
         --req:Delete();
-        Resume(yielded.thread, not allow)
+        CResume(yielded.thread, not allow)
     end)
     req.AddTab("Messages", function()
-        local built = table.create(#messages);
+        local built = TCreate(#messages);
         for i, msg in messages do
             built[i] = `[{if msg.sent then "CLIENT" else "SERVER"}]: {msg.msg}`
         end
-        return table.concat(built, "\n")
+        return TConcat(built, "\n")
     end)
     req.AddTab("Caller", function()
         -- WE can use debug.info(level, "f") to get the function calling
@@ -690,7 +740,7 @@ local function LogConnection(yielded: YieldedWebsocket, caller) : ( { { sent: bo
 
         -- you can also doxx the function if you'd like but don't involve me
 
-        local consts = debug.getconstants(caller);
+        local consts = GetConstants(caller);
 
         Beautifier.set_options({
             max_str_len = 1_000
@@ -702,17 +752,16 @@ local function LogConnection(yielded: YieldedWebsocket, caller) : ( { { sent: bo
         Beautifier.set_options(DefaultBeautifyOptions)
         return str:sub(1, 200_000 - 1); -- max textbox text length is 200kb
     end)
-    local dumpfn = dumpbytecode or string["dump"];
     if dumpfn then
         local btn;
         const txt = "Save Bytecode"
         btn = req.BottomButton(txt, function()
             local bytecode = dumpfn(caller);
             local file_name = `bytecode_{os.time()}.luauc`;
-            if isfile(file_name) then return end; -- stop pressing it so much bro
-            writefile(file_name, bytecode);
+            if IsFile(file_name) then return end; -- stop pressing it so much bro
+            WriteFile(file_name, bytecode);
             btn.SetText("Saved");
-            task.delay(1, function() btn.SetText(txt) end)
+            TaskDelay(1, function() btn.SetText(txt) end)
             Window:Notify("Bytecode saved", `Saved bytecode to {file_name}`)
         end, 100)
     end
@@ -721,45 +770,49 @@ end
 
 RequestsTab:StyledButton("Allow All", "Allows every request currently in the logs", function()
     local Pending = {};
-    for co, req in next, YieldedCoroutines do
-        Insert(Pending, co)
+    for co, req in Next, YieldedCoroutines do
+        TInsert(Pending, co)
         req[1]:Delete();
         req[2]:Delete();
     end
-    for _, v in next, Pending do
+    for _, v in Next, Pending do
         -- what do we use for fn_name?? and caller??
         --MakeRequest(HistoryTab, v, nil, caller)
-        task.spawn(Resume, v.thread, false)
+        TaskSpawn(CResume, v.thread, false)
         YieldedCoroutines[v] = nil;
     end
 end, "Allow")
 
 RequestsTab:StyledButton("Block All", "Blocks every request currently in the logs", function()
-    for co, req in next, YieldedCoroutines do
+    for co, req in Next, YieldedCoroutines do
         YieldedCoroutines[co] = nil;
         req[1]:Delete();
         req[2]:Delete();
-        task.spawn(Resume, co.thread, true);
+        TaskSpawn(CResume, co.thread, true);
     end
     YieldedCoroutines = {};
 end, "Block")
 
+local OrigHookFn = clonefunction(hookfunction)
+local IsCClosure = clonefunction(iscclosure)
 local function HookFn(a, b)
     OurHooks[a] = true;
-    return hookfunction(a, if iscclosure(b) then b else newcclosure(b))
+    return OrigHookFn(a, if IsCClosure(b) then b else NewCClosure(b))
 end
 
+local Select = clonefunction(select)
+local RawGet = clonefunction(rawget)
 local function hook_req(fn, name)
     local old_req;
-    old_req = HookFn(fn, newcclosure(function(...)
-        local len = select("#", ...)
+    old_req = HookFn(fn, NewCClosure(function(...)
+        local len = Select("#", ...)
         if len == 0 then return old_req() end
-        if not rawget(..., "Url") then
+        if not RawGet(..., "Url") then
             return old_req();
         end
         local ShouldBlock = LogRequest({
-            req = table.clone(...),
-            thread = Running()
+            req = TClone(...),
+            thread = CRunning()
         }, name, GetCallingFn());
         if ShouldBlock then
             return {} -- fix later
@@ -768,9 +821,10 @@ local function hook_req(fn, name)
     end))
 end
 
+local TypeOf = clonefunction(typeof)
 local function hook_get(fn, name)
     local old;
-    old = HookFn(fn, newcclosure(function(...)
+    old = HookFn(fn, NewCClosure(function(...)
         --if not ... or ... == "" then -- we don't wanna log broken requests (not because we can't, it's just useless)
             -- nevermind, SCRAP that.
             -- it'd be helpful to get these antitamper functions's caller info & bytecode, so..
@@ -778,12 +832,12 @@ local function hook_get(fn, name)
         --end
         if ... == nil then return old(...) end;
         local url = (...);
-        if typeof(...) == "Instance" then
-            url = select(2, ...);
+        if TypeOf(...) == "Instance" then
+            url = Select(2, ...);
         end
         local ShouldBlock = LogRequest({
             req = { Url = url, Method = "GET" },
-            thread = Running()
+            thread = CRunning()
         }, name, GetCallingFn());
 
         if ShouldBlock then
@@ -798,9 +852,12 @@ local get_m = {
     HttpGetAsync = true
 }
 
-old_namecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-    local m = getnamecallmethod();
-    if self == game and get_m[m] then
+local HookMetaMethod = clonefunction(hookmetamethod)
+local GetNameCallMethod = clonefunction(getnamecallmethod)
+local SetNameCallMethod = clonefunction(setnamecallmethod)
+old_namecall = HookMetaMethod(game, "__namecall", NewCClosure(function(self, ...)
+    local m = GetNameCallMethod();
+    if TypeOf(self) == "Instance" and self == game and get_m[m] then
         -- debug.info(1) is self
         -- debug.info(2) is the cclosure
         -- debug.info(3) is the caller
@@ -812,24 +869,24 @@ old_namecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...
 
         local ShouldBlock = LogRequest({
             req = { Url = ..., Method = "GET" },
-            thread = Running()
+            thread = CRunning()
         }, "game." .. m, GetCallingFn(3));
 
-        print("Logged")
+        Print("Logged")
 
-        print("Done yielding")
+        Print("Done yielding")
         if ShouldBlock then
-            print("Blocked request")
+            Print("Blocked request")
             return "";
         else
-            setnamecallmethod(m) -- NEED THIS otherwise it can be uhh idk
+            SetNameCallMethod(m) -- NEED THIS otherwise it can be uhh idk
             local content = old_namecall(self, ...)
             return content;
         end
-    elseif self == AnalyticsService and m == "GetClientId" then
+    elseif TypeOf(self) == "Instance" and self == AnalyticsService and m == "GetClientId" then
         local s = Privacy.Fake_HWID;
         Window:Notify("Privacy", `A script just accessed your client id. ({if s then "We faked it" else "And got access to your real HWID"})`)
-        setnamecallmethod("GetClientId")
+        SetNameCallMethod("GetClientId")
         return if s then Fake_ClientID else old_namecall(self, ...);
     end
     return old_namecall(self, ...);
@@ -837,9 +894,10 @@ end))
 
 local walked = {};
 
+local Type = clonefunction(type)
 local function walk(tbl, fn, path)
-    for k, v in next, tbl do
-        if type(v) == "table" then
+    for k, v in Next, tbl do
+        if Type(v) == "table" then
             if walked[v] then continue end;
             walked[v] = true;
             walk(v, fn, if path then path .. "." .. k else k)
@@ -850,7 +908,7 @@ local function walk(tbl, fn, path)
 end
 
 walk(getgenv(), function(k, v, path)
-    k = k:lower()
+    k = Lower(k)
     if k == "request" or k == "http_request" then
         hook_req(v, if path then path .. "." .. k else k);
     elseif k == "httpget" or k == "http_get" then
@@ -865,7 +923,7 @@ walked = {};
 
 local oldrestore;
 oldrestore = HookFn(restorefunction, function(...)
-    if select("#", ...) < 1 then return oldrestore() end;
+    if Select("#", ...) < 1 then return oldrestore() end;
     if OurHooks[...] then
         if HookedFns[...] then
             return;
@@ -876,8 +934,8 @@ oldrestore = HookFn(restorefunction, function(...)
 end)
 if isnewcclosure then
     local oldisnew;
-    oldisnew = HookFn(isnewcclosure, newcclosure(function(...)
-        if select("#", ...) < 1 then return oldisnew() end;
+    oldisnew = HookFn(isnewcclosure, NewCClosure(function(...)
+        if Select("#", ...) < 1 then return oldisnew() end;
         if OurHooks[...] then
             if HookedFns[...] then
                 return true
@@ -891,8 +949,8 @@ for _, v in { "isfunctionhooked", "ishooked", "is_function_hooked" } do
     local fn = getgenv()[v]
     if fn then
         local oldishooked;
-        oldishooked = HookFn(fn, newcclosure(function(...)
-            if select("#", ...) < 1 then return oldishooked() end;
+        oldishooked = HookFn(fn, NewCClosure(function(...)
+            if Select("#", ...) < 1 then return oldishooked() end;
             if OurHooks[...] then
                 if HookedFns[...] then
                     return true
@@ -905,10 +963,10 @@ for _, v in { "isfunctionhooked", "ishooked", "is_function_hooked" } do
 end
 
 local oldgetgc;
-oldgetgc = HookFn(getgc, newcclosure(function(include)
+oldgetgc = HookFn(getgc, NewCClosure(function(include)
     local gc = oldgetgc(include);
 
-    local out = table.create(#gc)
+    local out = TCreate(#gc)
     local n = 0
     for _, v in gc do
         if not HIDDEN[v] then
@@ -921,10 +979,10 @@ oldgetgc = HookFn(getgc, newcclosure(function(include)
 end))
 
 local oldfiltergc;
-oldfiltergc = HookFn(filtergc, newcclosure(function(...)
+oldfiltergc = HookFn(filtergc, NewCClosure(function(...)
     local gc = oldfiltergc(...);
 
-    local out = table.create(#gc)
+    local out = TCreate(#gc)
     local n = 0
     for _, v in gc do
         if not HIDDEN[v] then
@@ -937,8 +995,8 @@ oldfiltergc = HookFn(filtergc, newcclosure(function(...)
 end))
 
 local oldhf;
-oldhf = HookFn(hookfunction, newcclosure(function(...)
-    if select("#", ...) < 2 then return oldhf(...) end;
+oldhf = HookFn(OrigHookFn, NewCClosure(function(...)
+    if Select("#", ...) < 2 then return oldhf(...) end;
     local fn, replace = ...;
     HookedFns[fn] = true;
     if OurHooks[fn] then
@@ -952,8 +1010,8 @@ oldhf = HookFn(hookfunction, newcclosure(function(...)
             old(...)
             return replace(...)
         end;
-        if iscclosure(replace) then
-            old = oldhf(fn, newcclosure(replacement))
+        if IsCClosure(replace) then
+            old = oldhf(fn, NewCClosure(replacement))
         else
             old = oldhf(fn, replacement)
         end
@@ -964,7 +1022,7 @@ end))
 
 local wrapCalls: { [any]: number } = {}
 local oldwrap;
-oldwrap = HookFn(coroutine.wrap, newcclosure(function(fn)
+oldwrap = HookFn(coroutine.wrap, NewCClosure(function(fn)
     local calls = wrapCalls[fn]
     if not OurHooks[fn] then
         if calls == nil then
@@ -982,42 +1040,46 @@ end))
 
 local h_ws = false;
 
+local Error = clonefunction(error)
+local GetRawMt = clonefunction(getrawmetatable)
+local IsReadOnly = clonefunction(isreadonly or table.isfrozen)
+local SetReadOnly = clonefunction(setreadonly)
 local oldws;
-oldws = HookFn(WebSocket.connect, newcclosure(function(...)
-    if select("#", ...) == 0 then return oldws() end
+oldws = HookFn(WebSocket.connect, NewCClosure(function(...)
+    if Select("#", ...) == 0 then return oldws() end
 
     local messages, req = LogConnection({
-        thread = Running(),
+        thread = CRunning(),
         url = ...
     }, GetCallingFn());
 
-    local ShouldBlock = Yield();
+    local ShouldBlock = CYield();
     if ShouldBlock then
-        error("WebSocket timed out after 0 seconds.")
+        Error("WebSocket timed out after 0 seconds.")
     else
         local ws_obj = oldws(...);
         if not h_ws then
-            local Mt = getrawmetatable(ws_obj);
-            local Readonly = isreadonly(Mt)
-            setreadonly(Mt, false)
+            local Mt = GetRawMt(ws_obj);
+            local Readonly = IsReadOnly(Mt)
+            SetReadOnly(Mt, false)
             local Old;
-            local Websocket_Send = newcclosure(function(self, data)
-                Insert(messages, { sent = true, msg = data })
+            local Websocket_Send = NewCClosure(function(self, data)
+                TInsert(messages, { sent = true, msg = data })
                 if req.GetTab() == "Messages" then req.Refresh() end;
                 return Old(self, "Send")(self, data);
             end)
-            Old = HookFn(Mt.__index, newcclosure(function(...)
-                if select("#", ...) < 2 then return Old(...) end
+            Old = HookFn(Mt.__index, NewCClosure(function(...)
+                if Select("#", ...) < 2 then return Old(...) end
                 local _, key = ...;
                 if key == "Send" then
                     return Websocket_Send
                 end
                 return Old(...)
             end))
-            setreadonly(Mt, Readonly)
+            SetReadOnly(Mt, Readonly)
         end
         ws_obj.OnMessage:Connect(function(str)
-            Insert(messages, {
+            TInsert(messages, {
                 sent = false,
                 msg = str
             })
@@ -1033,7 +1095,7 @@ end
 
 if gethwid then
     local old_get;
-    old_get = HookFn(gethwid, newcclosure(function()
+    old_get = HookFn(gethwid, NewCClosure(function()
         local s = Privacy.Fake_HWID;
         Window:Notify("Privacy", `A script just accessed your HWID (hardware id). ({if s then "We faked it" else "And got access to your real HWID"})`)
         if s then
@@ -1070,7 +1132,7 @@ for _, fn in next, fns do
             local v = args[i];
             if type(v) == "string" and v:find(OUR_DIR) then
                 print("WTF is he doing")
-                if not random_kid then 
+                if not random_kid then
                     random_kid = HttpService:GenerateGUID(false):gsub("-", "")
                 end
                 args[i] = v:gsub(regex, random_kid)
