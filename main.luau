@@ -746,7 +746,7 @@ end, "Block")
 
 local function HookFn(a, b)
     OurHooks[a] = true;
-    return hookfunction(a, b)
+    return hookfunction(a, if iscclosure(b) then b else newcclosure(b))
 end
 
 local function hook_req(fn, name)
