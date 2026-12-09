@@ -1,0 +1,16 @@
+{
+  "bundle": {
+    "modules_identifier": "__pMODULES",
+    "excludes": [],
+    "require_mode": {
+      "name": "luau"
+    }
+  },
+  "generator": {
+    "name": "dense",
+    "column_span": 9999999999999999999
+  },
+  "rules": [
+    "remove_unused_variable"
+  ]
+}

@@ -1,0 +1,1 @@
+start ./darklua.exe process main.luau out.luau
